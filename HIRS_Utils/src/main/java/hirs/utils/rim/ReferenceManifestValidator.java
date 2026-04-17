@@ -15,6 +15,7 @@ import org.w3c.dom.Attr;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NamedNodeMap;
+import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 
@@ -35,12 +36,17 @@ import javax.xml.crypto.dsig.dom.DOMValidateContext;
 import javax.xml.crypto.dsig.keyinfo.KeyInfo;
 import javax.xml.crypto.dsig.keyinfo.KeyValue;
 import javax.xml.crypto.dsig.keyinfo.X509Data;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.ParserConfigurationException;
+import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Source;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerConfigurationException;
 import javax.xml.transform.TransformerException;
 import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMResult;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
 import javax.xml.transform.stream.StreamSource;
 import javax.xml.validation.Schema;
 import javax.xml.validation.SchemaFactory;
@@ -48,6 +54,8 @@ import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -248,6 +256,44 @@ public class ReferenceManifestValidator {
         }
 
         return false;
+    }
+
+    /**
+     * This method removes the <Signature> block of a signed base RIM
+     * and prints the resulting XML to a file.
+     *
+     * @param fileName input RIM file to modify for output
+     */
+    public void printToBeSigned(String fileName) throws ParserConfigurationException {
+        String outputFileName = "";
+        if (!fileName.isEmpty()) {
+            outputFileName = fileName.substring(0, fileName.lastIndexOf("."))
+                    + "_toBeSigned"
+                    + fileName.substring(fileName.lastIndexOf("."));
+        }
+
+        Document toBeSigned = DocumentBuilderFactory
+                .newInstance()
+                .newDocumentBuilder()
+                .newDocument();
+        toBeSigned.appendChild(toBeSigned.importNode(rim.getDocumentElement(), true));
+        Node signatureNode = toBeSigned.getElementsByTagNameNS(XMLSignature.XMLNS,
+                                                            "Signature").item(0);
+        signatureNode.getParentNode().removeChild(signatureNode);
+
+        try {
+            TransformerFactory tf = TransformerFactory.newInstance();
+            Transformer transformer = tf.newTransformer();
+            Source source = new DOMSource(toBeSigned);
+            transformer.transform(source, new StreamResult(new FileOutputStream(outputFileName)));
+        } catch (FileNotFoundException e) {
+            System.out.println("Unable to write to file: " + e.getMessage());
+        } catch (TransformerConfigurationException e) {
+            System.out.println("Error instantiating TransformerFactory class: " + e.getMessage());
+        } catch (TransformerException e) {
+            System.out.println("Error instantiating Transformer class: " + e.getMessage());
+        }
+
     }
 
     /**
